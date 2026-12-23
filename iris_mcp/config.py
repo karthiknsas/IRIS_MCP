@@ -1,36 +1,58 @@
 """
-Configuration and validation constants for the IRIS Atelier MCP server.
+Configuration, constants, and shared input validators for the IRIS Atelier MCP server.
 
-All runtime settings are read from environment variables with sensible local
-defaults so the server can be pointed at a local, remote, or containerized IRIS
-instance via MCP client env config. `IRIS_USER` and `IRIS_PASSWORD` must be set
-via environment variables (empty by default for unauthenticated access and to
-avoid committing hardcoded credentials).
+Runtime settings are loaded from environment variables with local development defaults
+so the server works out of the box locally and can be pointed at any remote or
+containerized InterSystems IRIS instance via MCP client `env` config.
 """
 
 from __future__ import annotations
 
+import math
 import os
 import re
+from dataclasses import dataclass
 
 # ---------------------------------------------------------------------------
-# IRIS Connection Settings (overridable via environment variables)
+# Runtime Configuration
 # ---------------------------------------------------------------------------
 
-BASE_URL: str = os.environ.get(
-    "IRIS_BASE_URL", "http://localhost:52773/api/atelier"
-).rstrip("/")
-API_VER: str = os.environ.get("IRIS_API_VER", "v8").strip("/")
-USERNAME: str = os.environ.get("IRIS_USER", "karthikn")
-PASSWORD: str = os.environ.get("IRIS_PASSWORD", "karthikn")
-VERIFY_SSL: bool = os.environ.get("IRIS_VERIFY_SSL", "true").lower() not in (
-    "0",
-    "false",
-    "no",
-)
+
+@dataclass(frozen=True)
+class IrisConfig:
+    """Immutable connection settings for the InterSystems IRIS Atelier API."""
+
+    base_url: str
+    api_ver: str
+    username: str
+    password: str
+    verify_ssl: bool
+
+    @classmethod
+    def from_env(cls) -> IrisConfig:
+        return cls(
+            base_url=os.environ.get(
+                "IRIS_BASE_URL", "http://localhost:52773/api/atelier"
+            ).rstrip("/"),
+            api_ver=os.environ.get("IRIS_API_VER", "v8").strip("/"),
+            username=os.environ.get("IRIS_USER", "karthikn"),
+            password=os.environ.get("IRIS_PASSWORD", "karthikn"),
+            verify_ssl=os.environ.get("IRIS_VERIFY_SSL", "true").lower()
+            not in ("0", "false", "no"),
+        )
+
+
+CONFIG = IrisConfig.from_env()
+
+# Backwards-compatible module constants
+BASE_URL: str = CONFIG.base_url
+API_VER: str = CONFIG.api_ver
+USERNAME: str = CONFIG.username
+PASSWORD: str = CONFIG.password
+VERIFY_SSL: bool = CONFIG.verify_ssl
 
 # ---------------------------------------------------------------------------
-# Identifier Validation Patterns & Known IRIS Document Extensions
+# Identifier Patterns & Atelier Document Constants
 # ---------------------------------------------------------------------------
 
 VALID_NS_RE = re.compile(r"^[A-Za-z%][A-Za-z0-9_-]{0,63}$")
@@ -47,3 +69,43 @@ KNOWN_DOC_EXTS: tuple[str, ...] = (
     ".dfi",
     ".prj",
 )
+
+# Valid categories accepted by %Api.Atelier.v1:GetDocNames
+DOC_CATEGORIES: frozenset[str] = frozenset({"CLS", "RTN", "CSP", "OTH", "*"})
+
+# Valid source formats accepted by %Api.Atelier.v4:GetDoc
+DOC_FORMATS: frozenset[str] = frozenset({"udl", "xml", "%RO", "udl-multiline"})
+
+
+# ---------------------------------------------------------------------------
+# Shared Validation Helpers
+# ---------------------------------------------------------------------------
+
+
+def validate_namespace(
+    namespace: str,
+    *,
+    uppercase: bool = False,
+) -> tuple[str | None, str | None]:
+    """Validate and normalize an IRIS namespace name.
+
+    Returns `(normalized_namespace, None)` on success or `(None, error_message)` on failure.
+    """
+    ns = (namespace or "").strip()
+    if uppercase:
+        ns = ns.upper()
+    if not ns or not VALID_NS_RE.match(ns):
+        return None, f"Invalid namespace name: {namespace!r}"
+    return ns, None
+
+
+def validate_positive_number(name: str, value: float) -> str | None:
+    """Return an error string if `value` is not a finite positive number, else None."""
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, (int, float))
+        or not math.isfinite(value)
+        or value <= 0
+    ):
+        return f"Invalid {name}: must be a finite number > 0 (got {value!r})"
+    return None

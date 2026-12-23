@@ -1,8 +1,8 @@
 """
 Tool category router for the IRIS Atelier MCP server.
 
-Imports each domain-specific tool module and mounts its `@mcp.tool` handlers
-onto the shared `FastMCP` instance in a single call (`register_all_tools`).
+Imports each domain-specific tool module and mounts its handlers onto the
+shared `FastMCP` instance via `register_all_tools`.
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ TOOL_MODULES = (
     webapps,     # list_web_applications, create_web_application
     documents,   # create_class, get_document, delete_document, compile_documents
     research,    # search_classes, search_code, inspect_classes, list_jobs, run_sql_query
-    testing,     # test_iris_endpoint, get_error_log
+    testing,     # test_iris_endpoint, get_error_log, run_unit_tests
     execution,   # run_terminal_command, execute_class_method
 )
 
